@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import requests
+from cryptography import x509
 
 from main import Http, IntegrationError, Source, Sync, initialize, normalize, rsa
 
@@ -36,6 +37,16 @@ class ConnectorTests(unittest.TestCase):
                 chown.assert_not_called()
             for name in (".env", "client.key", "source.key"):
                 self.assertEqual((config / name).stat().st_mode & 0o777, 0o600)
+
+    def test_certificate_covers_azure_hostname_longer_than_common_name_limit(self):
+        hostname = "emr16charactersx-abcdefghijklm.germanywestcentral.cloudapp.azure.com"
+        self.assertGreater(len(hostname), 64)
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory)
+            initialize(config, hostname, "https://example.invalid", local=True)
+            certificate = x509.load_pem_x509_certificate((config / "source.crt").read_bytes())
+            dns_names = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+            self.assertIn(hostname, dns_names.get_values_for_type(x509.DNSName))
 
     def test_normalizes_source_references_without_changing_original_or_other_urls(self):
         resource = {

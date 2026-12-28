@@ -294,7 +294,8 @@ def initialize(config, hostname, fhir_url, local=False):
         "n": integer(public.n), "e": integer(public.e),
     }]}))
     tls_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, hostname)])
+    # Azure DNS names can exceed the common name limit; TLS matches the SAN.
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Azure OpenEMR POC")])
     now = datetime.now(timezone.utc)
     cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
             .public_key(tls_key.public_key()).serial_number(x509.random_serial_number())
