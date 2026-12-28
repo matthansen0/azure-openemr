@@ -157,6 +157,8 @@ az bicep build --file infra/main.bicep
 Local startup verifies all six FHIR searches using a real OpenEMR OAuth client. The internal OAuth
 issuer is `https://openemr`; the browser UI is `https://localhost`. AHDS writes intentionally require
 the deployed VM identity, not a fallback to a developer's personal Azure credentials.
+Rerunning local startup recreates the OpenEMR container to pick up the current bootstrap helper
+without deleting database or site volumes.
 On Linux (including the dev container), local configuration stays owned by your user and the runtime
 directory is made private (`0700`) before any secrets are written. The source check runs with your
 UID and GID so it can read the private signing key. On Windows, keep the checkout in a directory
