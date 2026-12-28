@@ -37,7 +37,7 @@ jobs:
           pwsh -NoProfile -File scripts/Start-Local.ps1
           compose=(docker compose --env-file runtime/.env)
           "${compose[@]}" exec -T --user apache openemr php < tests/seed-patients.php
-          "${compose[@]}" run -T --rm --no-deps --entrypoint python connector -c '
+          "${compose[@]}" run -T --rm --no-deps --user "$(id -u):$(id -g)" --entrypoint python connector -c '
           from main import Source
 
           source = Source()

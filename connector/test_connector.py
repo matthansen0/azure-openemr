@@ -21,6 +21,15 @@ class ConnectorTests(unittest.TestCase):
                 initialize(config, "openemr", "https://example.invalid")
             self.assertEqual((config / "state").stat().st_mode & 0o700, 0o700)
 
+    def test_local_config_keeps_ownership_and_restricts_secrets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory)
+            with patch("main.os.chown") as chown:
+                initialize(config, "openemr", "https://example.invalid", local=True)
+                chown.assert_not_called()
+            for name in (".env", "client.key", "source.key"):
+                self.assertEqual((config / name).stat().st_mode & 0o777, 0o600)
+
     def test_normalizes_source_references_without_changing_original_or_other_urls(self):
         resource = {
             "resourceType": "Observation", "id": "o1",

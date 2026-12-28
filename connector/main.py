@@ -268,12 +268,12 @@ class Sync:
         return metrics
 
 
-def initialize(config, hostname, fhir_url):
+def initialize(config, hostname, fhir_url, local=False):
     config.mkdir(parents=True, exist_ok=True)
     state = config / "state"
     state.mkdir(exist_ok=True)
     state.chmod(0o700)
-    if hasattr(os, "chown"):
+    if not local:
         os.chown(state, 1000, 1000)
     if (config / ".env").exists():
         event("configuration_exists")
@@ -315,7 +315,7 @@ def initialize(config, hostname, fhir_url):
         if not path.is_file():
             continue
         path.chmod(0o644 if path.suffix in (".json", ".crt") else 0o600)
-        if hasattr(os, "chown"):
+        if not local:
             os.chown(path, 1000, 1000)
     event("configuration_created")
 
@@ -364,13 +364,14 @@ def main():
     parser.add_argument("command", choices=["init", "sync", "source-check", "verify"])
     parser.add_argument("--hostname", default="openemr")
     parser.add_argument("--fhir-url", default="https://example.invalid")
+    parser.add_argument("--local", action="store_true", help="Keep configuration owned by the calling user")
     parser.add_argument("--patient-id")
     parser.add_argument("--family", default="Doe")
     parser.add_argument("--pulse", type=int, default=72)
     parser.add_argument("--timeout", type=int, default=300)
     args = parser.parse_args()
     if args.command == "init":
-        initialize(Path("/config"), args.hostname, args.fhir_url)
+        initialize(Path("/config"), args.hostname, args.fhir_url, local=args.local)
         return
     source = Source()
     if args.command == "source-check":
