@@ -40,7 +40,7 @@ try {
         $null = Invoke-AzJson -Arguments @('group', 'create', '--name', $resourceGroup, '--location', $Location,
             '--tags', 'project=azure-openemr', "environment=$EnvironmentName", 'purpose=synthetic-data-poc')
     }
-    $deployArguments = @('--resource-group', $resourceGroup, '--name', 'vnext', '--template-file', (Join-Path $root 'infra\main.bicep'),
+    $deployArguments = @('--resource-group', $resourceGroup, '--name', 'vnext', '--template-file', (Join-Path $root 'infra' 'main.bicep'),
         '--parameters', "environmentName=$EnvironmentName", "allowedClientCidr=$AllowedClientCidr",
         "sshPublicKey=$(Get-Content "$keyPath.pub" -Raw)", "vmSize=$VmSize")
     $null = Invoke-AzJson -Arguments (@('deployment', 'group', 'validate') + $deployArguments)
@@ -76,7 +76,7 @@ echo AZURE_OPENEMR_COMMAND_OK
     }
     Write-Output "Deployment left running: $($state.sourceUrl)"
     Write-Output "FHIR: $($state.fhirUrl)"
-    Write-Output "Purge: .\scripts\Purge.ps1 -EnvironmentName $EnvironmentName"
+    Write-Output "Purge: pwsh -File scripts/Purge.ps1 -EnvironmentName $EnvironmentName"
 } finally {
     Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
 }

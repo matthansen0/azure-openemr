@@ -82,7 +82,7 @@ class ConnectorTests(unittest.TestCase):
         self.assertEqual(source.http.request.call_count, 1)
 
     def test_rejects_pagination_cycles_and_operation_outcomes(self):
-        source = self.source([self.bundle("a", "https://source/fhir/Patient?_count=100")])
+        source = self.source([self.bundle("a", "https://source/fhir/Patient")])
         with self.assertRaisesRegex(IntegrationError, "cycle"):
             list(source.resources("Patient"))
         source = self.source([{"resourceType": "OperationOutcome"}])
@@ -96,6 +96,17 @@ class ConnectorTests(unittest.TestCase):
         self.assertEqual(len(list(source.resources("Patient"))), 1)
         self.assertEqual(normalize({"address": [None], "active": False, "value": 0, "missing": None}, "https://source/fhir"),
                          {"active": False, "value": 0, "meta": {"source": "https://source/fhir"}})
+
+    def test_requests_full_openemr_collection_without_next_link(self):
+        source = self.source([])
+        entries = [{"resource": {"resourceType": "Patient", "id": f"p{index}"}} for index in range(125)]
+
+        def search(method, url, **kwargs):
+            return {"resourceType": "Bundle", "type": "collection",
+                    "entry": entries[:100] if "_count=" in url else entries}
+
+        source.http.request.side_effect = search
+        self.assertEqual(len(list(source.resources("Patient"))), 125)
 
     def test_preserves_primitive_extension_array_positions(self):
         resource = {"given": [None, "John"],

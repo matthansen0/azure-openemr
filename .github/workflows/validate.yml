@@ -31,3 +31,19 @@ jobs:
           }
           if ($errors.Count) { $errors | Format-List; exit 1 }
           ./scripts/Test-Scripts.ps1
+      - name: Verify Linux local startup and patient search
+        shell: bash
+        run: |
+          pwsh -NoProfile -File scripts/Start-Local.ps1
+          compose=(docker compose --env-file runtime/.env)
+          "${compose[@]}" exec -T --user apache openemr php < tests/seed-patients.php
+          "${compose[@]}" run -T --rm --no-deps --entrypoint python connector -c '
+          from main import Source
+
+          source = Source()
+          names = {name.get("family") for patient in source.resources("Patient") for name in patient.get("name", [])}
+          missing = {f"PaginationTest{index}" for index in range(125)} - names
+          if missing:
+              raise SystemExit(f"FHIR search missed {len(missing)} of 125 synthetic patients")
+          print("All 125 synthetic patients appeared in the authenticated FHIR search")
+          '

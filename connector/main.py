@@ -129,7 +129,9 @@ class Source:
         raise IntegrationError("Source token refresh failed")
 
     def resources(self, resource_type):
-        url = f"{self.fhir}/{resource_type}?_count=100"
+        # OpenEMR can honor _count without returning a next link. For this
+        # small-dataset POC, request the full collection unless it supplies links.
+        url = f"{self.fhir}/{resource_type}"
         seen = set()
         while url:
             if url in seen:

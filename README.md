@@ -19,7 +19,7 @@ and deployment-time downloads hardcoded to `main`.
 | Function or microservice | Small non-root Python container beside OpenEMR on an Ubuntu 24.04 VM. Keeps the POC simple and EMR storage persistent. Managed compute can follow once storage, upgrades and recovery are designed. |
 | Shared secret or admin token to OpenEMR | Approved confidential client with RS384 `private_key_jwt` client assertions and read-only system scopes. No password grant, admin bearer token, or interactive consent loop. |
 | Service principal to AHDS | VM system-assigned managed identity, scoped FHIR Data Contributor role. No Entra app registration or cloud client secret. |
-| Every change within one minute | Start a full scan every 60 seconds; actual latency includes scan duration, retries and service availability. Full scans avoid assuming all OpenEMR resources support reliable `_lastUpdated` filtering. |
+| Every change within one minute | Start a full scan every 60 seconds; actual latency includes scan duration, retries and service availability. Full scans avoid assuming all OpenEMR resources support reliable `_lastUpdated` filtering or return a next-page link for a limited search. |
 | Patient + Observation | Also copy Organization, Practitioner, Location and Encounter to retain common references. Preserve source ids, normalize source absolute references, idempotent PUT, content-hash checkpoints after successful writes. |
 | Deployment succeeds when resources exist | Default deployment waits for authenticated API checks and verifies synthetic creation **and updates** via the scheduled connector, not a forced sync. |
 | Minimal user input | Detect the active subscription and client IPv4; choose names and eastus2 by default; generate credentials on the VM. Location, VM size and access CIDR are overridable. |
@@ -60,9 +60,9 @@ flowchart LR
 ## Deploy the checked-out branch
 
 ```powershell
-.\scripts\Deploy.ps1
+pwsh -File scripts/Deploy.ps1
 # Or use an explicit reusable name and region:
-.\scripts\Deploy.ps1 -EnvironmentName emrdev01 -Location eastus2
+pwsh -File scripts/Deploy.ps1 -EnvironmentName emrdev01 -Location eastus2
 ```
 
 Resources incur ongoing Azure charges until purged (VM/disk/public IP, AHDS and Log Analytics).
@@ -113,7 +113,7 @@ OpenEMR retains its native application audit trail.
 ### Repeat live verification
 
 ```powershell
-.\scripts\Test-Live.ps1 -ResourceGroup rg-emrdev01 -VmName emrdev01-vm
+pwsh -File scripts/Test-Live.ps1 -ResourceGroup rg-emrdev01 -VmName emrdev01-vm
 ```
 
 The test seeds synthetic John Doe and a pulse observation through OpenEMR's local application
@@ -124,8 +124,8 @@ directly into AHDS. The fixture is synthetic and clearly marked. A failed verifi
 ### Purge everything created by an environment
 
 ```powershell
-.\scripts\Purge.ps1 -EnvironmentName emrdev01 -WhatIf
-.\scripts\Purge.ps1 -EnvironmentName emrdev01
+pwsh -File scripts/Purge.ps1 -EnvironmentName emrdev01 -WhatIf
+pwsh -File scripts/Purge.ps1 -EnvironmentName emrdev01
 # Noninteractive, explicitly authorized teardown:
 .\scripts\Purge.ps1 -EnvironmentName emrdev01 -Confirm:$false
 ```
@@ -139,16 +139,16 @@ Local ignored state and keys are retained; remove the specific environment's fil
 
 ## Local development and tests
 
-Docker Desktop with Linux containers is required. This creates a separate local Compose project and
+Docker with Linux containers and the Compose plugin is required. This creates a separate local Compose project and
 binds OpenEMR only to loopback HTTPS.
 
 ```powershell
-.\scripts\Start-Local.ps1
+pwsh -File scripts/Start-Local.ps1
 # On machines requiring Microsoft's Python package proxy:
-.\scripts\Start-Local.ps1 -PackageIndex https://packagefeedproxy.microsoft.io/pypi/simple
+pwsh -File scripts/Start-Local.ps1 -PackageIndex https://packagefeedproxy.microsoft.io/pypi/simple
 docker run --rm --entrypoint python azure-openemr-connector:local -m unittest -v
-.\scripts\Test-Scripts.ps1
-az bicep build --file .\infra\main.bicep
+pwsh -File scripts/Test-Scripts.ps1
+az bicep build --file infra/main.bicep
 ```
 
 Local startup verifies all six FHIR searches using a real OpenEMR OAuth client. The internal OAuth
@@ -156,14 +156,15 @@ issuer is `https://openemr`; the browser UI is `https://localhost`. AHDS writes 
 the deployed VM identity, not a fallback to a developer's personal Azure credentials.
 
 ```powershell
-docker compose --env-file .\runtime\.env down
+docker compose --env-file runtime/.env down
 # Destructive LOCAL database/site cleanup only:
-docker compose --env-file .\runtime\.env down --volumes
+docker compose --env-file runtime/.env down --volumes
 ```
 
-[CI](.github/workflows/validate.yml) compiles Bicep, builds the connector, runs focused unit tests,
-checks remote-command result handling, and checks shell/PHP/PowerShell syntax. Live Azure tests are
-explicit and billable, not run on forks.
+[CI](.github/workflows/validate.yml) compiles Bicep, runs connector and deployment-script tests,
+checks shell/PHP/PowerShell syntax, and checks Linux startup and authenticated FHIR search on
+an OpenEMR instance with 125 synthetic patients. Live Azure tests are explicit and billable,
+not run on forks.
 
 If a workstation closes TLS connections before certificate validation, check its outbound network
 policy as well as the Azure allowlist. Do not disable connector TLS verification or open HTTPS to
@@ -173,6 +174,9 @@ its own explicitly allowed IP and trust the deployment certificate.
 ## Boundaries and next steps
 
 - One-way, small-dataset POC: not CDC, exactly-once delivery, bidirectional sync or a hard one-minute SLA.
+  OpenEMR can omit `next` when a search is limited, so the connector does not request a page size.
+  A single large response can exceed the memory or time budget; use scalable export or validated
+  pagination before increasing dataset size.
 - No delete propagation; source deletion must not silently erase the longitudinal AHDS record.
 - Not every source reference/resource type is covered. No terminology conversion, patient matching,
   multi-source collision prevention or clinical reconciliation. Use a dedicated FHIR service per source.
