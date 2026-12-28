@@ -112,6 +112,9 @@ The connector emits PHI-free JSON events: `sync_complete` with scanned/written c
 unhealthy if there has been no complete successful cycle for three minutes. AHDS audit logs and
 metrics are sent to the deployed 30-day Log Analytics workspace; treat those logs as sensitive.
 OpenEMR retains its native application audit trail.
+Bootstrap reuses an OpenEMR client only when its public keys, grant and read-only scope match
+the deployment; a matching display name alone is insufficient. If the authenticated source
+check fails, bootstrap disables the matching connector registration and stops.
 
 ### Repeat live verification
 
@@ -172,9 +175,9 @@ docker compose --env-file runtime/.env down --volumes
 ```
 
 [CI](.github/workflows/validate.yml) compiles Bicep, runs connector and deployment-script tests,
-checks shell/PHP/PowerShell syntax, and checks Linux startup and authenticated FHIR search on
-an OpenEMR instance with 125 synthetic patients. Live Azure tests are explicit and billable,
-not run on forks.
+checks shell/PHP/PowerShell syntax, and checks Linux startup, authenticated FHIR search with
+125 synthetic patients, and rejection of a mismatched OAuth registration against OpenEMR.
+Live Azure tests are explicit and billable, not run on forks.
 
 If a workstation closes TLS connections before certificate validation, check its outbound network
 policy as well as the Azure allowlist. Do not disable connector TLS verification or open HTTPS to

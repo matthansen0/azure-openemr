@@ -29,6 +29,10 @@ compose=(docker compose --env-file runtime/.env)
 "${compose[@]}" exec -T --user apache openemr php /integration/openemr.php configure "https://$hostname" > runtime/client.json.tmp
 mv runtime/client.json.tmp runtime/client.json
 chmod 644 runtime/client.json
-"${compose[@]}" run --rm --no-deps connector source-check
+if ! "${compose[@]}" run --rm --no-deps connector source-check; then
+    "${compose[@]}" exec -T --user apache openemr php /integration/openemr.php disable-client "https://$hostname" >/dev/null
+    echo 'Authenticated source check failed; the connector OAuth client was disabled.' >&2
+    exit 1
+fi
 "${compose[@]}" up -d --no-deps --force-recreate connector
 echo "Bootstrap complete; end-to-end verification is still required."

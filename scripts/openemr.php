@@ -24,36 +24,56 @@ $session->set('authUser', 'admin');
 $session->set('authProvider', 'Default');
 $action = $argv[1] ?? '';
 
-if ($action === 'configure') {
+if ($action === 'configure' || $action === 'disable-client') {
     $base = $argv[2] ?? '';
     if (!filter_var($base, FILTER_VALIDATE_URL) || !str_starts_with($base, 'https://')) {
         throw new RuntimeException('An HTTPS source URL is required');
     }
-    foreach (['rest_fhir_api' => '1', 'rest_system_scopes_api' => '1', 'site_addr_oath' => $base, 'oauth_app_manual_approval' => '1'] as $name => $value) {
-        QueryUtils::sqlStatementThrowException('DELETE FROM globals WHERE gl_name = ?', [$name]);
-        QueryUtils::sqlStatementThrowException('INSERT INTO globals (gl_name, gl_index, gl_value) VALUES (?, 0, ?)', [$name, $value]);
-    }
     $repo = new ClientRepository();
-    $users = new UserService();
-    $users->getSystemUser();
-    if (empty($users->getSystemUser()['uuid'])) {
-        throw new RuntimeException('OpenEMR API system user is missing');
+    $clientName = 'Azure AHDS connector';
+    $jwks = file_get_contents('/integration/jwks.json');
+    if ($jwks === false || empty(json_decode($jwks, true, flags: JSON_THROW_ON_ERROR)['keys'])) {
+        throw new RuntimeException('The connector public keys are missing or invalid');
     }
-    $existing = QueryUtils::querySingleRow('SELECT client_id FROM oauth_clients WHERE client_name = ?', ['Azure AHDS connector']);
-    $clientId = $existing['client_id'] ?? $repo->generateClientId();
     $scopes = 'api:fhir';
     foreach (['Organization', 'Practitioner', 'Location', 'Patient', 'Encounter', 'Observation'] as $type) {
         $scopes .= " system/$type.rs";
     }
-    if (!$existing) {
+    $ids = QueryUtils::fetchTableColumn(
+        "SELECT client_id FROM oauth_clients
+         WHERE client_name = ? AND site_id = 'default' AND BINARY jwks = ?
+         AND COALESCE(jwks_uri, '') = '' AND BINARY grant_types = 'client_credentials'
+         AND BINARY scope = ? AND is_confidential = 1 AND client_role = 'user'",
+        'client_id',
+        [$clientName, $jwks, $scopes]
+    );
+    if (count($ids) > 1) {
+        throw new RuntimeException('Multiple registrations match the connector public keys and policy');
+    }
+    if ($action === 'disable-client' && !$ids) {
+        throw new RuntimeException('No matching connector client to disable');
+    }
+    if ($action === 'configure') {
+        foreach (['rest_fhir_api' => '1', 'rest_system_scopes_api' => '1', 'site_addr_oath' => $base, 'oauth_app_manual_approval' => '1'] as $name => $value) {
+            QueryUtils::sqlStatementThrowException('DELETE FROM globals WHERE gl_name = ?', [$name]);
+            QueryUtils::sqlStatementThrowException('INSERT INTO globals (gl_name, gl_index, gl_value) VALUES (?, 0, ?)', [$name, $value]);
+        }
+        $users = new UserService();
+        $users->getSystemUser();
+        if (empty($users->getSystemUser()['uuid'])) {
+            throw new RuntimeException('OpenEMR API system user is missing');
+        }
+    }
+    $clientId = $ids[0] ?? $repo->generateClientId();
+    if (!$ids) {
         $ok = $repo->insertNewClient($clientId, [
-            'client_role' => 'user', 'client_name' => 'Azure AHDS connector',
+            'client_role' => 'user', 'client_name' => $clientName,
             'client_secret' => $repo->generateClientSecret(),
             'registration_access_token' => $repo->generateRegistrationAccessToken(),
             'registration_client_uri_path' => $repo->generateRegistrationClientUriPath(),
             'contacts' => '', 'redirect_uris' => [$base],
             'grant_types' => 'client_credentials', 'scope' => $scopes,
-            'jwks' => file_get_contents('/integration/jwks.json'),
+            'jwks' => $jwks,
         ], 'default');
         if (!$ok) {
             throw new RuntimeException('Client registration failed');
@@ -63,7 +83,7 @@ if ($action === 'configure') {
     if (!$client) {
         throw new RuntimeException('Client not found after registration');
     }
-    $repo->saveIsEnabled($client, true);
+    $repo->saveIsEnabled($client, $action === 'configure');
     echo json_encode(['client_id' => $clientId], JSON_THROW_ON_ERROR);
 } elseif ($action === 'seed' || $action === 'update') {
     $patients = new PatientService();

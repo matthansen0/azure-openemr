@@ -47,3 +47,7 @@ jobs:
               raise SystemExit(f"FHIR search missed {len(missing)} of 125 synthetic patients")
           print("All 125 synthetic patients appeared in the authenticated FHIR search")
           '
+          "${compose[@]}" exec -T --user apache -e TEST_REGISTRATION=mismatch openemr php < tests/connector-registration.php
+          "${compose[@]}" exec -T --user apache openemr php /integration/openemr.php configure https://openemr > runtime/client.json
+          "${compose[@]}" exec -T --user apache openemr php < tests/connector-registration.php
+          "${compose[@]}" run -T --rm --no-deps --user "$(id -u):$(id -g)" connector source-check

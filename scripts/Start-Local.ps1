@@ -33,7 +33,11 @@ try {
     if ($LASTEXITCODE) { throw 'OpenEMR API configuration failed.' }
     $client -join "`n" | Set-Content (Join-Path $runtime 'client.json')
     & docker compose --env-file $envFile run --rm --no-deps --user $dockerUser connector source-check
-    if ($LASTEXITCODE) { throw 'Authenticated source API verification failed.' }
+    if ($LASTEXITCODE) {
+        $null = & docker compose --env-file $envFile exec -T --user apache openemr php /integration/openemr.php disable-client https://openemr
+        if ($LASTEXITCODE) { throw 'Authenticated source API verification failed and the connector client could not be disabled.' }
+        throw 'Authenticated source API verification failed; the connector OAuth client was disabled.'
+    }
     Write-Output 'Local OpenEMR ready at https://localhost. AHDS synchronization requires the Azure VM managed identity.'
 } finally {
     Pop-Location
