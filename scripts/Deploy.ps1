@@ -44,14 +44,17 @@ try {
         '--parameters', "environmentName=$EnvironmentName", "allowedClientCidr=$AllowedClientCidr",
         "sshPublicKey=$(Get-Content "$keyPath.pub" -Raw)", "vmSize=$VmSize")
     $null = Invoke-AzJson -Arguments (@('deployment', 'group', 'validate') + $deployArguments)
-    $deployment = Invoke-AzJson -Arguments (@('deployment', 'group', 'create') + $deployArguments)
-    $outputs = $deployment.properties.outputs
+    $statePath = Join-Path $runtime "$EnvironmentName.json"
     $state = [ordered]@{
         resourceGroup = $resourceGroup; environmentName = $EnvironmentName; location = $Location
-        vmName = $outputs.vmName.value; sourceUrl = "https://$($outputs.hostname.value)"
-        fhirUrl = $outputs.fhirUrl.value; verified = $false
+        verified = $false
     }
-    $statePath = Join-Path $runtime "$EnvironmentName.json"
+    $state | ConvertTo-Json | Set-Content $statePath
+    $deployment = Invoke-AzJson -Arguments (@('deployment', 'group', 'create') + $deployArguments)
+    $outputs = $deployment.properties.outputs
+    $state['vmName'] = $outputs.vmName.value
+    $state['sourceUrl'] = "https://$($outputs.hostname.value)"
+    $state['fhirUrl'] = $outputs.fhirUrl.value
     $state | ConvertTo-Json | Set-Content $statePath
     & tar -czf $archive -C $root compose.yaml connector scripts
     if ($LASTEXITCODE -ne 0) { throw 'Packaging local deployment sources failed.' }

@@ -78,7 +78,10 @@ Secrets and connector state live on the VM under `/opt/azure-openemr/runtime`; n
 are placed in Bicep parameters, deployment outputs or the repository. The SSH key generated locally
 is ignored; it is not used to expose remote SSH. Management is via Azure Run Command.
 
-Failures stop the script and leave resources available for diagnosis, **not** marked verified.
+After validation and before applying infrastructure changes, the script marks the environment
+unverified. Only a successful live test marks it verified again. A failed redeployment may leave
+previous test logs on disk; the state file is the current verdict. Redeploying briefly restarts
+OpenEMR and the connector to load the new files without deleting their persistent data.
 Inspect `/var/log/azure-openemr-bootstrap.log` through Run Command. `-SkipE2E` is for diagnosis
 only and leaves the state unverified. If a region has a quota or availability failure, purge the
 failed environment and use a **new** environment name with another `-Location` / `-VmSize`.

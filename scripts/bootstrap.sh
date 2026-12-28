@@ -23,10 +23,12 @@ docker build -t azure-openemr-connector:local connector
 docker run --rm --user 0:0 -v "$PWD/runtime:/config" azure-openemr-connector:local init --hostname "$hostname" --fhir-url "$fhir_url"
 export HTTPS_BIND=0.0.0.0
 compose=(docker compose --env-file runtime/.env)
-"${compose[@]}" up -d --wait --wait-timeout 1200 mysql openemr
+"${compose[@]}" up -d --wait --wait-timeout 1200 mysql
+# Rebind files replaced by the deployment archive before running the PHP helper.
+"${compose[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 1200 openemr
 "${compose[@]}" exec -T --user apache openemr php /integration/openemr.php configure "https://$hostname" > runtime/client.json.tmp
 mv runtime/client.json.tmp runtime/client.json
 chmod 644 runtime/client.json
 "${compose[@]}" run --rm --no-deps connector source-check
-"${compose[@]}" up -d connector
+"${compose[@]}" up -d --no-deps --force-recreate connector
 echo "Bootstrap complete; end-to-end verification is still required."
