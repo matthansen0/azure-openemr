@@ -1,0 +1,33 @@
+name: Validate
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile infrastructure
+        run: az bicep build --file infra/main.bicep
+      - name: Build connector and run focused tests
+        run: |
+          docker build -t azure-openemr-connector:test connector
+          docker run --rm --entrypoint python azure-openemr-connector:test -m unittest -v
+      - name: Check shell and PHP syntax
+        run: |
+          bash -n scripts/bootstrap.sh
+          php -l scripts/openemr.php
+      - name: Parse PowerShell
+        shell: pwsh
+        run: |
+          $errors = @()
+          Get-ChildItem scripts/*.ps1 | ForEach-Object {
+            $tokens = $null
+            $parseErrors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$parseErrors)
+            $errors += $parseErrors
+          }
+          if ($errors.Count) { $errors | Format-List; exit 1 }
+          ./scripts/Test-Scripts.ps1
