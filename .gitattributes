@@ -1,0 +1,5 @@
+*.sh text eol=lf
+*.py text eol=lf
+*.php text eol=lf
+*.yaml text eol=lf
+*.bicep text eol=lf
