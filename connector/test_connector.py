@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from main import Http, IntegrationError, Source, Sync, initialize, normalize
+from main import Http, IntegrationError, Source, Sync, initialize, normalize, rsa
 
 
 class ConnectorTests(unittest.TestCase):
@@ -21,10 +21,17 @@ class ConnectorTests(unittest.TestCase):
                 initialize(config, "openemr", "https://example.invalid")
             self.assertEqual((config / "state").stat().st_mode & 0o700, 0o700)
 
-    def test_local_config_keeps_ownership_and_restricts_secrets(self):
+    def test_local_config_is_private_before_generating_secrets_and_keeps_ownership(self):
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory)
-            with patch("main.os.chown") as chown:
+            config.chmod(0o755)
+            generate_key = rsa.generate_private_key
+
+            def generate_private_key(**kwargs):
+                self.assertEqual(config.stat().st_mode & 0o777, 0o700)
+                return generate_key(**kwargs)
+
+            with patch("main.os.chown") as chown, patch.object(rsa, "generate_private_key", generate_private_key):
                 initialize(config, "openemr", "https://example.invalid", local=True)
                 chown.assert_not_called()
             for name in (".env", "client.key", "source.key"):

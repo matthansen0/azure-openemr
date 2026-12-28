@@ -269,7 +269,8 @@ class Sync:
 
 
 def initialize(config, hostname, fhir_url, local=False):
-    config.mkdir(parents=True, exist_ok=True)
+    config.mkdir(mode=0o700, parents=True, exist_ok=True)
+    config.chmod(0o700)
     state = config / "state"
     state.mkdir(exist_ok=True)
     state.chmod(0o700)
